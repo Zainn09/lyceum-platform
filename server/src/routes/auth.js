@@ -7,6 +7,7 @@ import {
   requireUser, isAcademicEmail, sha256
 } from '../auth.js';
 import { publicUser, audit } from '../util.js';
+import { tx } from '../db.js';
 
 // Express 4 does not catch errors thrown by async handlers on its own.
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -27,6 +28,14 @@ const loginSchema = z.object({
   password: z.string().min(1).max(LIMITS.password.max)
 });
 
+const newPassword = z.string().min(LIMITS.password.min, `Use at least ${LIMITS.password.min} characters.`).max(LIMITS.password.max);
+const forgotSchema = z.object({ email: z.string().trim().toLowerCase().email().max(200) });
+const resetSchema = z.object({ token: z.string().min(10).max(100), password: newPassword });
+const changeSchema = z.object({ current: z.string().min(1).max(LIMITS.password.max), password: newPassword });
+const RESET_MINUTES = 60;
+
+const isGuessable = (password, handle) => /(.)\1{3,}/.test(password) || password.toLowerCase().includes(handle.toLowerCase());
+
 export function authRoutes({ db, config, authLimiter }) {
   const r = Router();
 
@@ -43,7 +52,7 @@ export function authRoutes({ db, config, authLimiter }) {
   r.post('/register', authLimiter, ah(async (req, res) => {
     const data = registerSchema.parse(req.body);
     if (RESERVED.has(data.handle.toLowerCase())) return res.status(400).json({ error: 'That handle is reserved.' });
-    if (/(.)\1{3,}/.test(data.password) || data.password.toLowerCase().includes(data.handle.toLowerCase())) {
+    if (isGuessable(data.password, data.handle)) {
       return res.status(400).json({ error: 'Pick a less guessable password.' });
     }
     const taken = db.prepare('SELECT handle, email FROM users WHERE handle = ? OR email = ?').get(data.handle, data.email);
@@ -101,6 +110,59 @@ export function authRoutes({ db, config, authLimiter }) {
     res.clearCookie(SESSION_COOKIE, { path: '/' });
     res.json({ ok: true });
   });
+
+  // Always the same answer, sent before the mail goes out, so this can't reveal who has an account.
+  r.post('/forgot', authLimiter, (req, res) => {
+    const { email } = forgotSchema.parse(req.body);
+    res.json({ ok: true, message: 'If that email has an account, a reset link is on its way.' });
+    const user = db.prepare('SELECT id, handle, banned FROM users WHERE email = ?').get(email);
+    if (!user || user.banned || email.endsWith('@sample.invalid')) return;
+    const token = randomBytes(32).toString('base64url');
+    db.prepare("DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'reset'").run(user.id);
+    db.prepare('INSERT INTO email_tokens (token_hash,user_id,purpose,expires_at) VALUES (?,?,?,?)')
+      .run(sha256(token), user.id, 'reset', Date.now() + RESET_MINUTES * 60_000);
+    audit(db, user.id, 'password.forgot', user.handle);
+    // The token sits after the #, so browsers never send it to servers or in referrers.
+    Promise.resolve(config.mailer.send(email, 'Reset your Lyceum password',
+      `Open this link within ${RESET_MINUTES} minutes to choose a new password:\n${config.publicUrl}/reset#${token}\n\nIf you didn't ask for this, you can ignore this email.`))
+      .catch((err) => console.error('Could not send the reset email:', err.message));
+  });
+
+  r.post('/reset', authLimiter, ah(async (req, res) => {
+    const { token, password } = resetSchema.parse(req.body);
+    const find = () => db.prepare(`SELECT t.token_hash, t.expires_at, u.id, u.handle, u.banned FROM email_tokens t JOIN users u ON u.id = t.user_id
+      WHERE t.token_hash = ? AND t.purpose = 'reset'`).get(sha256(token));
+    const invalid = (row) => !row || row.banned || row.expires_at < Date.now();
+    const row = find();
+    if (invalid(row)) return res.status(400).json({ error: 'This reset link has expired or was already used.' });
+    if (isGuessable(password, row.handle)) return res.status(400).json({ error: 'Pick a less guessable password.' });
+    const hash = await hashPassword(password);
+    // Hashing takes a moment; make sure the link wasn't used meanwhile.
+    if (invalid(find())) return res.status(400).json({ error: 'This reset link has expired or was already used.' });
+    tx(db, () => {
+      db.prepare("DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'reset'").run(row.id);
+      db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').run(hash, row.id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.id);
+    });
+    audit(db, row.id, 'password.reset', row.handle);
+    res.json({ ok: true });
+  }));
+
+  r.post('/password', requireUser, authLimiter, ah(async (req, res) => {
+    const { current, password } = changeSchema.parse(req.body);
+    const { pass_hash } = db.prepare('SELECT pass_hash FROM users WHERE id = ?').get(req.user.id);
+    if (!(await verifyPassword(current, pass_hash))) return res.status(400).json({ error: 'Your current password isn\u2019t right.' });
+    if (isGuessable(password, req.user.handle)) return res.status(400).json({ error: 'Pick a less guessable password.' });
+    const hash = await hashPassword(password);
+    tx(db, () => {
+      db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').run(hash, req.user.id);
+      // Keep this browser signed in and end every other session.
+      db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(req.user.id, sha256(req.cookies[SESSION_COOKIE]));
+      db.prepare("DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'reset'").run(req.user.id);
+    });
+    audit(db, req.user.id, 'password.change', req.user.handle);
+    res.json({ ok: true });
+  }));
 
   r.get('/verify', (req, res) => {
     const token = String(req.query.token || '');

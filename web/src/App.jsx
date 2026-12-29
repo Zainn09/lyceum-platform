@@ -13,6 +13,9 @@ const Workshop = lazy(() => import('./pages/Workshop.jsx'));
 const Paper = lazy(() => import('./pages/Paper.jsx'));
 const Submit = lazy(() => import('./pages/Submit.jsx'));
 const Auth = lazy(() => import('./pages/Auth.jsx'));
+const Forgot = lazy(() => import('./pages/Reset.jsx').then((m) => ({ default: m.Forgot })));
+const Reset = lazy(() => import('./pages/Reset.jsx').then((m) => ({ default: m.Reset })));
+const Settings = lazy(() => import('./pages/Settings.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
 const Research = lazy(() => import('./pages/Research.jsx'));
 const Guidelines = lazy(() => import('./pages/Guidelines.jsx'));
@@ -41,6 +44,9 @@ export default function App() {
             <Route path="/submit" element={<Submit />} />
             <Route path="/signin" element={<Auth mode="signin" />} />
             <Route path="/join" element={<Auth mode="join" />} />
+            <Route path="/forgot" element={<Forgot />} />
+            <Route path="/reset" element={<Reset />} />
+            <Route path="/settings" element={<Settings />} />
             <Route path="/u/:handle" element={<Profile />} />
             <Route path="/research" element={<Research />} />
             <Route path="/guidelines" element={<Guidelines />} />

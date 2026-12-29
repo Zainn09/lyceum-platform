@@ -13,6 +13,7 @@ import { roomRoutes } from './routes/rooms.js';
 import { paperRoutes } from './routes/papers.js';
 import { socialRoutes } from './routes/social.js';
 import { attachRealtime } from './realtime.js';
+import { createMailer } from './mail.js';
 
 export function loadConfig(env = process.env) {
   const production = env.NODE_ENV === 'production';
@@ -26,12 +27,7 @@ export function loadConfig(env = process.env) {
     seed: env.SEED !== '0',
     staticDir: env.STATIC_DIR || join(import.meta.dirname, '../../web/dist'),
     rateLimits: env.DISABLE_RATE_LIMITS === '1' ? false : true,
-    mailer: {
-      // Swap this for SMTP (e.g. nodemailer) or a provider API in production.
-      async send(to, subject, text) {
-        if (env.NODE_ENV !== 'test') console.log(`[mail] to=${to} subject="${subject}"\n${text}`);
-      }
-    }
+    mailer: createMailer(env)
   };
 }
 

@@ -17,6 +17,13 @@ export function SessionProvider({ children }) {
     setTimeout(() => setToast((t) => (t && Date.now() - t.id >= 3800 ? null : t)), 4000);
   }, []);
 
+  // The academic confirmation link lands on /?verified=1.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('verified') !== '1') return;
+    notify('Your academic email is confirmed. The badge is on your profile.');
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+  }, [notify]);
+
   const signIn = async (mode, data) => {
     const r = mode === 'join' ? await api.register(data) : await api.login(data);
     setUser(r.user);

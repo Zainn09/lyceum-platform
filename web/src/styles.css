@@ -475,3 +475,8 @@ textarea.input { resize: vertical; min-height: 80px; line-height: 1.55; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
+
+/* Account */
+.h3--flush { margin: 0; }
+.auth__forgot { align-self: flex-start; }
+.auth__switch a:hover { text-decoration: underline; }

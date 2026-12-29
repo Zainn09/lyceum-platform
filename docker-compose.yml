@@ -8,6 +8,8 @@ services:
       # Set to 1 only when the site is served over https (behind a proxy is fine).
       SECURE_COOKIES: ${SECURE_COOKIES:-0}
       SEED: ${SEED:-1}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     volumes:
       - lyceum-data:/data
     restart: unless-stopped

@@ -61,7 +61,8 @@ export default function Auth({ mode }) {
             </div>
           </>
         )}
-        {error && <p className="form-error">{error}</p>}
+        {!join && !DEMO && <Link to="/forgot" className="textlink textlink--sm auth__forgot">Forgot your password?</Link>}
+        {error && <p className="form-error" role="alert">{error}</p>}
         <button className="btn btn--lg btn--block" disabled={busy}>{busy ? 'One moment…' : join ? 'Create my account' : 'Sign in'}</button>
         <p className="auth__switch">{join ? <>Already a member? <Link to="/signin">Sign in</Link></> : <>New here? <Link to="/join">Create an account</Link></>}</p>
         {join && <p className="auth__fine">By joining you agree to argue with ideas, not people. Read the <Link to="/guidelines">community norms</Link>.</p>}
