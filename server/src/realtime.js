@@ -36,12 +36,19 @@ export function attachRealtime({ server, db, config }) {
   };
   const emitPresence = (slug) => io.to(`room:${slug}`).emit('presence', { slug, ...roster(slug) });
 
+  const dropPresence = (slug, socketId) => {
+    const here = present.get(slug);
+    here?.delete(socketId);
+    if (here && !here.size) present.delete(slug);
+    emitPresence(slug);
+  };
+
   io.use((socket, next) => {
     const origin = socket.handshake.headers.origin;
     if (origin && !config.allowedOrigins.includes(origin)) return next(new Error('origin not allowed'));
     const cookies = parseCookie(socket.handshake.headers.cookie || '');
-    const s = sessionFromToken(db, cookies[SESSION_COOKIE]);
-    socket.data.user = s?.user || null;
+    socket.data.token = cookies[SESSION_COOKIE] || null;
+    socket.data.user = sessionFromToken(db, socket.data.token)?.user || null;
     next();
   });
 
@@ -66,8 +73,7 @@ export function attachRealtime({ server, db, config }) {
       if (!joined.has(slug)) return;
       socket.leave(`room:${slug}`);
       joined.delete(slug);
-      present.get(slug)?.delete(socket.id);
-      emitPresence(slug);
+      dropPresence(slug, socket.id);
     });
 
     socket.on('typing', (slug) => {
@@ -78,11 +84,9 @@ export function attachRealtime({ server, db, config }) {
 
     socket.on('message', (payload, ack) => {
       const reply = (x) => typeof ack === 'function' && ack(x);
-      const u = socket.data.user;
-      if (!u) return reply({ error: 'Please sign in to take part.' });
       // Re-check the session, so a sign-out or ban takes effect on open sockets too.
-      const fresh = db.prepare('SELECT banned FROM users WHERE id = ?').get(u.id);
-      if (!fresh || fresh.banned) return reply({ error: 'Your account can\u2019t post right now.' });
+      const u = sessionFromToken(db, socket.data.token)?.user;
+      if (!u) return reply({ error: 'Please sign in to take part.' });
       if (!gate(`u${u.id}`)) return reply({ error: 'You\u2019re posting very fast. Give others room to reply.' });
       const slug = payload?.slug;
       if (typeof slug !== 'string' || !joined.has(slug)) return reply({ error: 'Join the room first.' });
@@ -97,8 +101,7 @@ export function attachRealtime({ server, db, config }) {
 
     socket.on('disconnect', () => {
       for (const slug of joined) {
-        present.get(slug)?.delete(socket.id);
-        emitPresence(slug);
+        dropPresence(slug, socket.id);
       }
     });
   });

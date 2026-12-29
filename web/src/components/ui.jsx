@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { initials, timeAgo } from '../lib/format.jsx';
 import { api } from '../lib/api.js';
@@ -35,6 +35,8 @@ export function Byline({ author, at, compact }) {
 export function Votes({ type, id, score, myVote = 0, own, onChange }) {
   const { user, notify } = useSession();
   const [state, setState] = useState({ score, myVote });
+  // Scores also change when other people vote while the page is open.
+  useEffect(() => { setState({ score, myVote }); }, [score, myVote]);
   const cast = async (v) => {
     if (!user) return notify('Sign in to vote.');
     if (own) return notify('You can\u2019t vote on your own post.');
@@ -42,7 +44,7 @@ export function Votes({ type, id, score, myVote = 0, own, onChange }) {
     try {
       const r = await api.vote(type, id, value);
       setState({ score: r.score, myVote: value });
-      onChange?.(r.score);
+      onChange?.(r.score, value);
     } catch (e) { notify(e.message, 'error'); }
   };
   return (

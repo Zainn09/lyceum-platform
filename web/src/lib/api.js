@@ -74,7 +74,11 @@ export async function connectRoom(slug, handlers) {
   socket.on('connect', () => handlers.onStatus?.('live'));
   socket.on('disconnect', () => handlers.onStatus?.('reconnecting'));
   return {
-    send: (kind, body) => new Promise((resolve) => socket.emit('message', { slug, kind, body }, resolve)),
+    // Fail clearly when the connection drops instead of waiting forever.
+    send: (kind, body) => {
+      if (!socket.connected) return Promise.resolve({ error: 'You\u2019re offline. Your message is still here; try again once you\u2019re reconnected.' });
+      return socket.timeout(8000).emitWithAck('message', { slug, kind, body }).catch(() => ({ error: 'No reply from the server. Check the room before sending again.' }));
+    },
     typing: () => socket.emit('typing', slug),
     close: () => socket.close()
   };

@@ -64,9 +64,15 @@ export function authRoutes({ db, config, authLimiter }) {
       const token = randomBytes(24).toString('base64url');
       db.prepare('INSERT INTO email_tokens (token_hash,user_id,purpose,expires_at) VALUES (?,?,?,?)')
         .run(sha256(token), userId, 'academic', Date.now() + 2 * 864e5);
-      await config.mailer.send(data.email, 'Confirm your academic email on Lyceum',
-        `Open this link to add the verified academic badge to your profile:\n${config.publicUrl}/api/auth/verify?token=${token}`);
-      verifyHint = 'We sent a confirmation link to your university email for the academic badge.';
+      // The account already exists here, so a mail problem must not fail the sign-up.
+      try {
+        await config.mailer.send(data.email, 'Confirm your academic email on Lyceum',
+          `Open this link to add the verified academic badge to your profile:\n${config.publicUrl}/api/auth/verify?token=${token}`);
+        verifyHint = 'We sent a confirmation link to your university email for the academic badge.';
+      } catch (err) {
+        console.error('Could not send the academic confirmation email:', err.message);
+        verifyHint = 'Your account is ready, but we couldn\u2019t send the academic confirmation email.';
+      }
     }
     audit(db, userId, 'register', data.handle);
     const csrf = startSession(res, userId);

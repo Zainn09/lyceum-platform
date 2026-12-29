@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { gsap } from 'gsap';
 import { api, connectRoom } from '../lib/api.js';
@@ -16,7 +16,7 @@ const KIND_HELP = {
   suggestion: 'A way to improve or test it'
 };
 
-function Message({ m, me }) {
+function Message({ m, me, onPatch }) {
   const [open, setOpen] = useState(!m.collapsed);
   const ref = useRef(null);
   useEffect(() => {
@@ -35,7 +35,7 @@ function Message({ m, me }) {
           : <button className="linkish" onClick={() => setOpen(true)}>Folded by community votes. Show anyway</button>}
         {!m.hidden && (
           <div className="msg__actions">
-            <Votes type="message" id={m.id} score={m.score} myVote={m.myVote} own={me === m.author.handle} />
+            <Votes type="message" id={m.id} score={m.score} myVote={m.myVote} own={me === m.author.handle} onChange={(score, myVote) => onPatch(m.id, { score, myVote })} />
             <ReportButton type="message" id={m.id} />
           </div>
         )}
@@ -46,7 +46,7 @@ function Message({ m, me }) {
 
 export default function Room() {
   const { slug } = useParams();
-  const { user, notify } = useSession();
+  const { user, ready } = useSession();
   const [room, setRoom] = useState(null);
   const [messages, setMessages] = useState([]);
   const [presence, setPresence] = useState({ members: [], listeners: 0 });
@@ -60,26 +60,31 @@ export default function Room() {
   const live = useRef(null);
   const list = useRef(null);
   const lastTyping = useRef(0);
+  const typingTimer = useRef(null);
+  const patchMessage = useCallback((id, p) => setMessages((ms) => ms.map((x) => (x.id === id ? { ...x, ...p } : x))), []);
 
   useEffect(() => {
+    if (!ready) return undefined;
     let cancelled = false;
+    setError('');
     setRoom(null);
     setMessages([]);
     api.room(slug).then((r) => {
       if (cancelled) return;
       setRoom(r.room);
       setMessages(r.messages);
-    }).catch((e) => setError(e.message));
+    }).catch((e) => { if (!cancelled) setError(e.message); });
     let conn;
     connectRoom(slug, {
       onMessage: (m) => setMessages((ms) => (ms.some((x) => x.id === m.id) ? ms : [...ms, { ...m, fresh: true }])),
       onPresence: setPresence,
-      onTyping: (t) => { setTyping(t.name); setTimeout(() => setTyping(null), 2500); },
-      onScore: ({ id, score }) => setMessages((ms) => ms.map((x) => (x.id === id ? { ...x, score } : x))),
+      onTyping: (t) => { setTyping(t.name); clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setTyping(null), 2500); },
+      onScore: ({ id, score }) => patchMessage(id, { score }),
       onStatus: setStatus
     }).then((c) => { if (cancelled) c.close(); else { conn = c; live.current = c; } });
-    return () => { cancelled = true; conn?.close(); live.current = null; };
-  }, [slug]);
+    return () => { cancelled = true; conn?.close(); live.current = null; clearTimeout(typingTimer.current); };
+    // Signing in or out changes who the live connection speaks for, so reconnect.
+  }, [slug, ready, user?.id, patchMessage]);
 
   useEffect(() => {
     const el = list.current;
@@ -149,7 +154,7 @@ export default function Room() {
           </div>
           <div className="room__list" ref={list} data-lenis-prevent>
             {!shown.length && <Empty title="Quiet so far.">Open with a question or a claim worth testing.</Empty>}
-            {shown.map((m) => <Message key={m.id} m={m} me={user?.handle} />)}
+            {shown.map((m) => <Message key={m.id} m={m} me={user?.handle} onPatch={patchMessage} />)}
             {typing && <p className="typing"><span /><span /><span /> {typing} is writing…</p>}
           </div>
 

@@ -192,3 +192,15 @@ test('sockets from other origins are refused', async () => {
   assert.match(String(err.message), /origin/);
   s.close();
 });
+
+test('signing out stops an already open live connection from posting', async () => {
+  const member = client();
+  await reg(member, 'leaver');
+  const s = ioClient(base, { transports: ['websocket'], extraHeaders: { cookie: member.cookie, origin: 'http://localhost:5173' } });
+  await new Promise((r) => s.emit('join', 'interpretability', r));
+  const send = (body) => new Promise((r) => s.emit('message', { slug: 'interpretability', kind: 'note', body }, r));
+  assert.equal((await send('Still signed in here.')).ok, true);
+  await member.call('POST', '/api/auth/logout');
+  assert.match((await send('This should be refused.')).error, /sign in/);
+  s.close();
+});
