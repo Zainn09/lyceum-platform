@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.db
+*.db-*
+.env
+coverage/
+dist-demo/
+e2e/*.png

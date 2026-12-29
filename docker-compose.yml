@@ -1,0 +1,15 @@
+services:
+  lyceum:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      # Set to 1 only when the site is served over https (behind a proxy is fine).
+      SECURE_COOKIES: ${SECURE_COOKIES:-0}
+      SEED: ${SEED:-1}
+    volumes:
+      - lyceum-data:/data
+    restart: unless-stopped
+volumes:
+  lyceum-data:
