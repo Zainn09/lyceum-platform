@@ -2,7 +2,7 @@ import { chromium as pw } from 'playwright-core';
 // Usage: CHROME=/path/to/chrome node e2e/flow.mjs http://localhost:8080
 const CHROME = process.env.CHROME;
 const base = process.argv[2];
-const b = await pw.launch(CHROME ? { executablePath: CHROME } : {});
+const b = await pw.launch(CHROME ? { executablePath: CHROME } : { channel: 'chrome' });
 const errors = [];
 const mk = async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await c.newPage(); p.on('pageerror', (e) => errors.push('pageerror ' + e.message)); p.on('console', (m) => m.type() === 'error' && errors.push('console ' + m.text().slice(0, 200))); return p; };
 const step = (s) => console.log('✓', s);
@@ -72,3 +72,4 @@ await a.screenshot({ path: './e2e/flow-paper.png', fullPage: true });
 await listener.screenshot({ path: './e2e/flow-room.png' });
 console.log(errors.length ? errors.join('\n') : 'no browser errors');
 await b.close();
+if (errors.length) process.exitCode = 1;

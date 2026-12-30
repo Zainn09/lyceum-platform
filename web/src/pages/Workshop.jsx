@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { FIELDS } from '../../../shared/constants.js';
-import { PageHead, Byline, Empty } from '../components/ui.jsx';
+import { PageHead, Empty } from '../components/ui.jsx';
+import PaperRow from '../components/PaperRow.jsx';
+import { useTitle } from '../lib/useTitle.js';
 import AnimatedContent from '../components/reactbits/AnimatedContent.jsx';
 import { useSession } from '../lib/session.jsx';
 
@@ -10,11 +12,13 @@ const SORTS = [['new', 'Newest'], ['top', 'Most valued'], ['needs-readers', 'Nee
 
 export default function Workshop() {
   const { user } = useSession();
+  useTitle('Workshop');
   const [sort, setSort] = useState('new');
   const [field, setField] = useState('');
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [papers, setPapers] = useState(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(q), 300);
@@ -23,7 +27,10 @@ export default function Workshop() {
 
   useEffect(() => {
     setPapers(null);
-    api.papers({ sort, field, q: query }).then((r) => setPapers(r.papers)).catch(() => setPapers([]));
+    setError('');
+    let stale = false;
+    api.papers({ sort, field, q: query }).then((r) => !stale && setPapers(r.papers)).catch((e) => !stale && setError(e.message));
+    return () => { stale = true; };
   }, [sort, field, query]);
 
   return (
@@ -46,21 +53,13 @@ export default function Workshop() {
         </div>
       </div>
 
-      {!papers && <div className="paper-list">{[0, 1, 2].map((i) => <div key={i} className="skeleton skeleton--row" />)}</div>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {!papers && !error && <div className="paper-list">{[0, 1, 2].map((i) => <div key={i} className="skeleton skeleton--row" />)}</div>}
       {papers && !papers.length && <Empty title="Nothing matches yet.">Try another field, or be the first to share.</Empty>}
       <div className="paper-list">
         {(papers || []).map((p, i) => (
           <AnimatedContent key={p.id} distance={30} delay={i * 0.04}>
-            <Link to={`/workshop/${p.id}`} className="paper-row">
-              <div className="paper-row__score"><span>{p.score}</span><small>valued</small></div>
-              <div className="paper-row__main">
-                <p className="paper-row__meta"><span className="chip">{p.stage}</span> <span>{p.field}</span></p>
-                <h3 className="paper-row__title">{p.title}</h3>
-                <p className="paper-row__abs">{p.abstract.slice(0, 220)}{p.abstract.length > 220 ? '…' : ''}</p>
-                {p.asks && <p className="paper-row__asks"><span>Asking for</span> {p.asks.slice(0, 140)}{p.asks.length > 140 ? '…' : ''}</p>}
-                <p className="paper-row__foot"><Byline author={p.author} at={p.createdAt} compact /> <span className="is-muted">· {p.responseCount} {p.responseCount === 1 ? 'response' : 'responses'}</span></p>
-              </div>
-            </Link>
+            <PaperRow p={p} />
           </AnimatedContent>
         ))}
       </div>

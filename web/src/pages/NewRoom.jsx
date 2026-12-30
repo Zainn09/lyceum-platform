@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api.js';
+import { useTitle } from '../lib/useTitle.js';
 import { useSession } from '../lib/session.jsx';
 import { FIELDS, ROOM_KINDS, LIMITS } from '../../../shared/constants.js';
 import { Field, PageHead, Empty } from '../components/ui.jsx';
 
 export default function NewRoom() {
   const { user, ready } = useSession();
+  useTitle('Open a room');
   const nav = useNavigate();
   const [f, setF] = useState({ name: '', description: '', field: user?.field || FIELDS[0], kind: 'open', schedule: '' });
   const [error, setError] = useState('');

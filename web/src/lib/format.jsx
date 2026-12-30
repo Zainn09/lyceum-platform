@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { Link } from 'react-router-dom';
 
 export function timeAgo(ts) {
   const s = Math.max(1, Math.round((Date.now() - ts) / 1000));
@@ -16,7 +17,7 @@ export const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0
 
 // Turns plain text into React elements with a tiny, safe subset of markdown.
 // Nothing is ever injected as HTML, so user text can't run scripts.
-const INLINE = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|https:\/\/[^\s)<>"']+)/g;
+const INLINE = /((?<![\w@])@[a-zA-Z0-9_]{3,24}\b|\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|https:\/\/[^\s)<>"']+)/g;
 
 function inline(text, keyBase) {
   return text.split(INLINE).map((part, i) => {
@@ -25,6 +26,7 @@ function inline(text, keyBase) {
     if (part.startsWith('**') && part.endsWith('**')) return <strong key={key}>{part.slice(2, -2)}</strong>;
     if (part.startsWith('`') && part.endsWith('`')) return <code key={key}>{part.slice(1, -1)}</code>;
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) return <em key={key}>{part.slice(1, -1)}</em>;
+    if (/^@[a-zA-Z0-9_]{3,24}$/.test(part)) return <Link key={key} to={`/u/${part.slice(1)}`}>{part}</Link>;
     if (part.startsWith('https://')) return <a key={key} href={part} target="_blank" rel="noopener noreferrer nofollow ugc">{part.replace(/^https:\/\//, '').slice(0, 48)}</a>;
     return <Fragment key={key}>{part}</Fragment>;
   });

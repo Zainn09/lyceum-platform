@@ -58,6 +58,19 @@ export const api = {
   vote: (type, id, value) => request('POST', '/api/vote', { type, id, value }),
   report: (type, id, reason) => request('POST', '/api/report', { type, id, reason }),
   user: (handle) => request('GET', `/api/users/${encodeURIComponent(handle)}`),
+  updatePaper: (id, d) => request('PATCH', `/api/papers/${Number(id)}`, d),
+  savePaper: (id, saved) => request('POST', `/api/papers/${Number(id)}/save`, { saved }),
+  saved: () => request('GET', '/api/papers/saved'),
+  editPost: (type, id, body) => request('PATCH', `/api/posts/${type}/${Number(id)}`, { body }),
+  removePost: (type, id) => request('DELETE', `/api/posts/${type}/${Number(id)}`),
+  resolve: (id, resolved) => request('POST', `/api/messages/${Number(id)}/resolve`, { resolved }),
+  notifications: () => request('GET', '/api/notifications'),
+  unread: () => request('GET', '/api/notifications/count'),
+  readNotifications: (upTo) => request('POST', '/api/notifications/read', { upTo }),
+  search: (q) => request('GET', `/api/search?q=${encodeURIComponent(q)}`),
+  modTeam: () => request('GET', '/api/mod/team'),
+  modRole: (handle, role) => request('POST', '/api/mod/role', { handle, role }),
+  modBan: (handle, banned) => request('POST', '/api/mod/ban', { handle, banned }),
   modReports: () => request('GET', '/api/mod/reports'),
   modHide: (type, id, hidden) => request('POST', '/api/mod/hide', { type, id, hidden })
 };
@@ -73,6 +86,7 @@ export async function connectRoom(slug, handlers) {
   socket.on('message', (m) => handlers.onMessage?.(m));
   socket.on('presence', (p) => p.slug === slug && handlers.onPresence?.(p));
   socket.on('typing', (t) => t.slug === slug && handlers.onTyping?.(t));
+  socket.on('updated', (m) => handlers.onUpdated?.(m));
   socket.on('score', (s) => handlers.onScore?.(s));
   socket.on('connect_error', () => handlers.onStatus?.('reconnecting'));
   socket.on('connect', () => handlers.onStatus?.('live'));

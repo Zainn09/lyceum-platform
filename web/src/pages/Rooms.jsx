@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
+import { useTitle } from '../lib/useTitle.js';
 import { timeAgo } from '../lib/format.jsx';
 import { FIELDS, ROOM_KINDS } from '../../../shared/constants.js';
 import { PageHead, Empty } from '../components/ui.jsx';
@@ -10,6 +11,7 @@ import { useSession } from '../lib/session.jsx';
 
 export default function Rooms() {
   const { user } = useSession();
+  useTitle('Live rooms');
   const [field, setField] = useState('');
   const [kind, setKind] = useState('');
   const [rooms, setRooms] = useState(null);

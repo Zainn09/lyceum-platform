@@ -92,6 +92,10 @@ export function Empty({ title, children }) {
   );
 }
 
+export function SignInFirst({ what }) {
+  return <div className="page"><Empty title={`Sign in to ${what}.`}><Link to="/signin" className="btn btn--sm">Sign in</Link></Empty></div>;
+}
+
 export function Field({ label, hint, children, error }) {
   return (
     <label className="field">

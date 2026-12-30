@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api.js';
-import { RichText } from '../lib/format.jsx';
+import { useTitle } from '../lib/useTitle.js';
+import { RichText, timeAgo } from '../lib/format.jsx';
 import { useSession } from '../lib/session.jsx';
 import { Avatar, Byline, KindTag, Votes, ReportButton, Empty, KIND_LABEL } from '../components/ui.jsx';
 import { RESPONSE_KINDS, LIMITS } from '../../../shared/constants.js';
+import { OwnActions, EditBox } from '../components/OwnPost.jsx';
 import BlurText from '../components/reactbits/BlurText.jsx';
 
 const PROMPTS = {
@@ -18,7 +20,7 @@ const PROMPTS = {
 function Composer({ paperId, parentId, onDone, onCancel, isAuthor }) {
   const { notify } = useSession();
   const kinds = RESPONSE_KINDS.filter((k) => !(isAuthor && k === 'praise'));
-  const [kind, setKind] = useState(parentId ? 'question' : 'question');
+  const [kind, setKind] = useState('question');
   const [body, setBody] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -54,6 +56,8 @@ function Composer({ paperId, parentId, onDone, onCancel, isAuthor }) {
 function ResponseNode({ r, children, paper, me, reload, depth }) {
   const [replying, setReplying] = useState(false);
   const [open, setOpen] = useState(!r.collapsed);
+  const [editing, setEditing] = useState(false);
+  const own = me?.handle === r.author.handle;
   const isAuthorReply = r.author.handle === paper.author.handle;
   return (
     <li className={`resp resp--${r.kind}`}>
@@ -64,14 +68,17 @@ function ResponseNode({ r, children, paper, me, reload, depth }) {
           {isAuthorReply && <span className="chip chip--author">Author</span>}
           <KindTag kind={r.kind} />
         </div>
-        {r.hidden ? <p className="msg__hidden">Hidden while a moderator reviews it.</p>
+        {r.deleted ? <p className="msg__hidden">Deleted by its author.</p>
+          : r.hidden ? <p className="msg__hidden">Hidden while a moderator reviews it.</p>
+          : editing ? <EditBox type="response" id={r.id} body={r.body} minLength={20} maxLength={LIMITS.response} onSaved={() => { setEditing(false); reload(); }} onCancel={() => setEditing(false)} />
           : open ? <RichText text={r.body} className="resp__body" />
           : <button className="linkish" onClick={() => setOpen(true)}>Folded by community votes. Show anyway</button>}
-        {!r.hidden && (
+        {!r.hidden && !editing && (
           <div className="msg__actions">
-            <Votes type="response" id={r.id} score={r.score} myVote={r.myVote} own={me?.handle === r.author.handle} />
+            <Votes type="response" id={r.id} score={r.score} myVote={r.myVote} own={own} />
             {me && depth < 3 && <button className="linkish" onClick={() => setReplying((x) => !x)}>Reply</button>}
-            <ReportButton type="response" id={r.id} />
+            {own ? <OwnActions type="response" id={r.id} onEdit={() => setEditing(true)} onDeleted={reload} /> : <ReportButton type="response" id={r.id} />}
+            {r.editedAt && <span className="is-muted edited">edited</span>}
           </div>
         )}
         {replying && <Composer paperId={paper.id} parentId={r.id} isAuthor={me?.handle === paper.author.handle} onDone={() => { setReplying(false); reload(); }} onCancel={() => setReplying(false)} />}
@@ -83,13 +90,23 @@ function ResponseNode({ r, children, paper, me, reload, depth }) {
 
 export default function Paper() {
   const { id } = useParams();
-  const { user } = useSession();
+  const { user, ready, notify } = useSession();
+  const nav = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('');
 
+  useTitle(data?.paper.title);
+
   const load = useCallback(() => api.paper(id).then(setData).catch((e) => setError(e.message)), [id]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setData(null); setError(''); load(); }, [load, user?.id]);
+
+  const toggleSaved = async () => {
+    try {
+      const { saved } = await api.savePaper(id, !data.paper.saved);
+      setData((d) => ({ ...d, paper: { ...d.paper, saved } }));
+    } catch (e) { notify(e.message, 'error'); }
+  };
 
   const tree = useMemo(() => {
     if (!data) return [];
@@ -101,8 +118,10 @@ export default function Paper() {
   if (error) return <div className="page"><Empty title={error}><Link to="/workshop" className="btn btn--sm">Back to the Workshop</Link></Empty></div>;
   if (!data) return <div className="page"><div className="skeleton skeleton--hero" /></div>;
   const { paper, responses } = data;
-  const counts = responses.reduce((a, r) => ({ ...a, [r.kind]: (a[r.kind] || 0) + 1 }), {});
-  const unanswered = responses.filter((r) => r.kind === 'question' && !responses.some((x) => x.parentId === r.id && x.author.handle === paper.author.handle)).length;
+  const own = user?.handle === paper.author.handle;
+  const visible = responses.filter((r) => !r.hidden);
+  const counts = visible.reduce((a, r) => ({ ...a, [r.kind]: (a[r.kind] || 0) + 1 }), {});
+  const unanswered = visible.filter((r) => r.kind === 'question' && r.author.handle !== paper.author.handle && !visible.some((x) => x.parentId === r.id && x.author.handle === paper.author.handle)).length;
 
   const render = (parent, depth) => {
     const kids = (tree.get(parent) || []).filter((r) => depth > 0 || !filter || r.kind === filter);
@@ -120,7 +139,7 @@ export default function Paper() {
       <article className="paper">
         <p className="paper-row__meta"><span className="chip">{paper.stage}</span> <span>{paper.field}</span></p>
         <BlurText text={paper.title} className="paper__title" animateBy="words" delay={40} />
-        <div className="paper__by"><Avatar name={paper.author.name} handle={paper.author.handle} size={40} /><Byline author={paper.author} at={paper.createdAt} /></div>
+        <div className="paper__by"><Avatar name={paper.author.name} handle={paper.author.handle} size={40} /><Byline author={paper.author} at={paper.createdAt} />{paper.editedAt && <span className="is-muted edited">Revised {timeAgo(paper.editedAt)}</span>}</div>
         <div className="paper__grid">
           <div>
             <h2 className="paper__h">Abstract</h2>
@@ -129,19 +148,20 @@ export default function Paper() {
           </div>
           <aside className="paper__side">
             {paper.asks && <div className="asks"><p className="asks__h">The author is asking for</p><p>{paper.asks}</p></div>}
-            <div className="paper__vote"><Votes type="paper" id={paper.id} score={paper.score} myVote={paper.myVote} own={user?.handle === paper.author.handle} /><span className="is-muted">Is this work worth reading?</span></div>
+            <div className="paper__vote"><Votes type="paper" id={paper.id} score={paper.score} myVote={paper.myVote} own={own} /><span className="is-muted">Is this work worth reading?</span></div>
             <div className="paper__tally">
               {Object.entries(counts).map(([k, n]) => <span key={k}><KindTag kind={k} small /> {n}</span>)}
               {unanswered > 0 && <p className="is-muted">{unanswered} question{unanswered > 1 ? 's' : ''} still waiting for the author.</p>}
             </div>
-            <ReportButton type="paper" id={paper.id} />
+            {user && <button className={`btn btn--sm btn--ghost ${paper.saved ? 'is-saved' : ''}`} onClick={toggleSaved} aria-pressed={paper.saved}>{paper.saved ? '✓ On your reading list' : 'Save for later'}</button>}
+            {own ? <OwnActions type="paper" id={paper.id} onEdit={() => nav(`/workshop/${paper.id}/edit`)} onDeleted={() => { notify('Your work has been removed.'); nav('/workshop'); }} /> : <ReportButton type="paper" id={paper.id} />}
           </aside>
         </div>
       </article>
 
       <section className="responses">
         <div className="section-head section-head--row">
-          <h2 className="h3">Responses <span className="is-muted">{responses.length}</span></h2>
+          <h2 className="h3">Responses <span className="is-muted">{visible.length}</span></h2>
           <div className="chips">
             <button className={`chip chip--btn ${!filter ? 'is-on' : ''}`} onClick={() => setFilter('')}>All</button>
             {RESPONSE_KINDS.map((k) => counts[k] ? <button key={k} className={`chip chip--btn ${filter === k ? 'is-on' : ''}`} onClick={() => setFilter(filter === k ? '' : k)}>{KIND_LABEL[k]}</button> : null)}

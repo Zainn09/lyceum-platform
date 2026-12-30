@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, DEMO, setCsrf } from '../lib/api.js';
 import { useSession } from '../lib/session.jsx';
+import { useTitle } from '../lib/useTitle.js';
 import { LIMITS } from '../../../shared/constants.js';
 import { Field, PageHead, Empty } from '../components/ui.jsx';
 
 export default function Settings() {
   const { user, ready, setUser, notify } = useSession();
   const nav = useNavigate();
+  useTitle('Settings');
   const [f, setF] = useState({ current: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

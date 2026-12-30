@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../lib/api.js';
+import { useTitle } from '../lib/useTitle.js';
 import { useSession } from '../lib/session.jsx';
 import { timeAgo } from '../lib/format.jsx';
 import { Avatar, Empty, Field } from '../components/ui.jsx';
@@ -38,6 +39,7 @@ export default function Profile() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  useTitle(data?.user.name);
 
   useEffect(() => { setData(null); api.user(handle).then(setData).catch((e) => setError(e.message)); }, [handle]);
 

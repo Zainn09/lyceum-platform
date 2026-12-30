@@ -16,6 +16,10 @@ const Auth = lazy(() => import('./pages/Auth.jsx'));
 const Forgot = lazy(() => import('./pages/Reset.jsx').then((m) => ({ default: m.Forgot })));
 const Reset = lazy(() => import('./pages/Reset.jsx').then((m) => ({ default: m.Reset })));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
+const Search = lazy(() => import('./pages/Search.jsx'));
+const Notifications = lazy(() => import('./pages/Notifications.jsx'));
+const Saved = lazy(() => import('./pages/Saved.jsx'));
+const Moderation = lazy(() => import('./pages/Moderation.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
 const Research = lazy(() => import('./pages/Research.jsx'));
 const Guidelines = lazy(() => import('./pages/Guidelines.jsx'));
@@ -30,9 +34,10 @@ function Toast() {
 export default function App() {
   return (
     <ClickSpark sparkColor={['#E7C27D', '#A79BFF']} sparkSize={9} sparkRadius={22} sparkCount={7} duration={420}>
+      <a href="#main" className="skip" onClick={(e) => { e.preventDefault(); document.getElementById('main').focus(); }}>Skip to content</a>
       <SmoothScroll />
       <Nav />
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1}>
         <Suspense fallback={<div className="loading">Loading…</div>}>
           <Routes>
             <Route path="/" element={<Landing />} />
@@ -44,6 +49,11 @@ export default function App() {
             <Route path="/submit" element={<Submit />} />
             <Route path="/signin" element={<Auth mode="signin" />} />
             <Route path="/join" element={<Auth mode="join" />} />
+            <Route path="/workshop/:id/edit" element={<Submit />} />
+            <Route path="/search" element={<Search />} />
+            <Route path="/notifications" element={<Notifications />} />
+            <Route path="/saved" element={<Saved />} />
+            <Route path="/moderation" element={<Moderation />} />
             <Route path="/forgot" element={<Forgot />} />
             <Route path="/reset" element={<Reset />} />
             <Route path="/settings" element={<Settings />} />

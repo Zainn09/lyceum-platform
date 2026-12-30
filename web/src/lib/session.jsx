@@ -7,6 +7,7 @@ export function SessionProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
   const [toast, setToast] = useState(null);
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     api.me().then((r) => { setUser(r.user); setCsrf(r.csrf); }).catch(() => {}).finally(() => setReady(true));
@@ -16,6 +17,18 @@ export function SessionProvider({ children }) {
     setToast({ text, tone, id: Date.now() });
     setTimeout(() => setToast((t) => (t && Date.now() - t.id >= 3800 ? null : t)), 4000);
   }, []);
+
+  // Checked on sign-in, every minute, and when the tab comes back into view.
+  const userId = user?.id;
+  useEffect(() => {
+    setUnread(0);
+    if (!userId) return undefined;
+    const check = () => { if (!document.hidden) api.unread().then((r) => setUnread(r.unread)).catch(() => {}); };
+    check();
+    const timer = setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, [userId]);
 
   // The academic confirmation link lands on /?verified=1.
   useEffect(() => {
@@ -31,12 +44,18 @@ export function SessionProvider({ children }) {
     return r.user;
   };
   const signOut = async () => {
-    await api.logout().catch(() => {});
+    try {
+      await api.logout();
+    } catch (e) {
+      // Don't look signed out while the session is still active.
+      notify(`Couldn’t sign you out: ${e.message}`, 'error');
+      return;
+    }
     setUser(null);
     setCsrf(null);
   };
 
-  return <Ctx.Provider value={{ user, setUser, ready, signIn, signOut, notify, toast }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, setUser, ready, signIn, signOut, notify, toast, unread, setUnread }}>{children}</Ctx.Provider>;
 }
 
 export const useSession = () => useContext(Ctx);

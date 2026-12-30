@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSession } from '../lib/session.jsx';
+import { useTitle } from '../lib/useTitle.js';
 import { FIELDS, LIMITS } from '../../../shared/constants.js';
 import { Field } from '../components/ui.jsx';
 import Particles from '../components/reactbits/Particles.jsx';
@@ -17,6 +18,7 @@ function strength(pw) {
 
 export default function Auth({ mode }) {
   const join = mode === 'join';
+  useTitle(join ? 'Join' : 'Sign in');
   const { signIn } = useSession();
   const nav = useNavigate();
   const [f, setF] = useState({ handle: '', name: '', email: '', password: '', field: FIELDS[0], institution: '' });
