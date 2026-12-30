@@ -4,6 +4,7 @@ import { FIELDS, LIMITS, MESSAGE_KINDS } from '../../../shared/constants.js';
 import { screenText } from '../../../shared/moderation.js';
 import { requireUser } from '../auth.js';
 import { AUTHOR_COLS, shapeMessage, audit } from '../util.js';
+import { notifyAbout } from '../notify.js';
 
 const roomSchema = z.object({
   name: z.string().trim().min(3).max(LIMITS.roomName),
@@ -42,6 +43,7 @@ export function postMessage(db, { room, user, kind, body }) {
   const check = screenText(body);
   if (!check.ok) return { error: check.reason };
   const info = db.prepare('INSERT INTO messages (room_id,user_id,kind,body,created_at) VALUES (?,?,?,?,?)').run(room.id, user.id, kind, body, Date.now());
+  notifyAbout(db, { actorId: user.id, type: 'message', id: Number(info.lastInsertRowid), body });
   const row = db.prepare(`SELECT m.*, ${AUTHOR_COLS} FROM messages m JOIN users u ON u.id = m.user_id WHERE m.id = ?`).get(info.lastInsertRowid);
   return { message: shapeMessage(row) };
 }
@@ -49,7 +51,7 @@ export function postMessage(db, { room, user, kind, body }) {
 export function roomRoutes({ db, presence, broadcast, writeLimiter }) {
   const r = Router();
   const ROOM_SELECT = `SELECT r.*, o.handle AS o_handle, o.name AS o_name,
-      (SELECT COUNT(*) FROM messages m WHERE m.room_id = r.id) AS message_count,
+      (SELECT COUNT(*) FROM messages m WHERE m.room_id = r.id AND m.hidden = 0) AS message_count,
       (SELECT MAX(created_at) FROM messages m WHERE m.room_id = r.id) AS last_activity
     FROM rooms r JOIN users o ON o.id = r.owner_id`;
 

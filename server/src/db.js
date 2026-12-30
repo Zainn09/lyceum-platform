@@ -110,6 +110,25 @@ CREATE TABLE IF NOT EXISTS email_tokens (
   expires_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS bookmarks (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  paper_id INTEGER NOT NULL REFERENCES papers(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, paper_id)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('response','reply','mention')),
+  source_type TEXT NOT NULL CHECK (source_type IN ('message','response')),
+  source_id INTEGER NOT NULL,
+  read INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY,
   actor_id INTEGER,
@@ -119,10 +138,29 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 `;
 
+// Columns added after the first release, so databases created earlier keep working.
+const ADDED_COLUMNS = [
+  ['messages', 'edited_at', 'INTEGER'],
+  ['messages', 'deleted', 'INTEGER NOT NULL DEFAULT 0'],
+  ['messages', 'resolved', 'INTEGER NOT NULL DEFAULT 0'],
+  ['responses', 'edited_at', 'INTEGER'],
+  ['responses', 'deleted', 'INTEGER NOT NULL DEFAULT 0'],
+  ['papers', 'edited_at', 'INTEGER'],
+  ['papers', 'deleted', 'INTEGER NOT NULL DEFAULT 0']
+];
+
+function addMissingColumns(db) {
+  for (const [table, column, type] of ADDED_COLUMNS) {
+    const has = db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(column);
+    if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
+}
+
 export function openDb(file) {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
+  addMissingColumns(db);
   return db;
 }
 

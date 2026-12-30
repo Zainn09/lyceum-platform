@@ -31,12 +31,18 @@ export function shapeMessage(row, myVote = 0) {
     body: row.hidden ? '' : row.body,
     score: row.score,
     hidden: !!row.hidden,
+    deleted: !!row.deleted,
+    resolved: !!row.resolved,
+    editedAt: row.edited_at,
     collapsed: row.score <= HIDE_SCORE,
     createdAt: row.created_at,
     author: author(row),
     myVote
   };
 }
+
+/** A LIKE pattern matching the text literally; use with ESCAPE '\\'. */
+export const likePattern = (text) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
 export function audit(db, actorId, action, detail) {
   db.prepare('INSERT INTO audit_log (actor_id, action, detail, created_at) VALUES (?,?,?,?)').run(actorId ?? null, action, String(detail).slice(0, 300), Date.now());

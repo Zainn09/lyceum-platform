@@ -12,6 +12,7 @@ import { authRoutes } from './routes/auth.js';
 import { roomRoutes } from './routes/rooms.js';
 import { paperRoutes } from './routes/papers.js';
 import { socialRoutes } from './routes/social.js';
+import { postRoutes } from './routes/posts.js';
 import { attachRealtime } from './realtime.js';
 import { createMailer } from './mail.js';
 
@@ -84,6 +85,7 @@ export function createApp(config = loadConfig()) {
   app.use('/api/rooms', roomRoutes({ db, presence: realtime.presence, broadcast: realtime.broadcast, writeLimiter }));
   app.use('/api/papers', paperRoutes({ db, writeLimiter }));
   app.use('/api', socialRoutes({ db, writeLimiter, broadcast: realtime.broadcast }));
+  app.use('/api', postRoutes({ db, writeLimiter, broadcast: realtime.broadcast }));
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 
   if (existsSync(config.staticDir)) {
