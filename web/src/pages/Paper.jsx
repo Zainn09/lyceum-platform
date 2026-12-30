@@ -138,7 +138,7 @@ export default function Paper() {
       <Link to="/workshop" className="textlink">← The Workshop</Link>
       <article className="paper">
         <p className="paper-row__meta"><span className="chip">{paper.stage}</span> <span>{paper.field}</span></p>
-        <BlurText text={paper.title} className="paper__title" animateBy="words" delay={40} />
+        <div role="heading" aria-level={1}><BlurText text={paper.title} className="paper__title" animateBy="words" delay={40} /></div>
         <div className="paper__by"><Avatar name={paper.author.name} handle={paper.author.handle} size={40} /><Byline author={paper.author} at={paper.createdAt} />{paper.editedAt && <span className="is-muted edited">Revised {timeAgo(paper.editedAt)}</span>}</div>
         <div className="paper__grid">
           <div>

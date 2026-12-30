@@ -10,9 +10,13 @@ Anyone can read and listen. Members (free account) can post.
 | --- | --- |
 | **Live rooms** | Real-time discussion (Socket.IO) with presence, typing indicators and three formats: open room, seminar, reading group. Every post is tagged as Note, Question, Objection, Evidence or Suggestion, and the room can be filtered by tag. Open questions are pinned in the sidebar. |
 | **Workshop** | Pre-circulate work in progress (Idea, Proposal, Working draft, Thesis chapter, Preprint) with an abstract, an optional https link and "what feedback I want". Readers answer with tagged, threaded responses (Question, Objection, Evidence, Suggestion, Praise). |
+| **Notifications** | A badge and an inbox for responses to your work, replies, and posts that mention your @handle. |
+| **Search and reading list** | Search work, rooms and people in one place. Save work to a private reading list. |
+| **Your own posts** | Edit or delete messages, responses and shared work. Mark a question answered. Unfinished drafts are kept on your device. |
+| **Account** | Password reset by email, password change, and signing out everywhere. |
 | **Reputation** | Earned by responding to other people's work (+2 each) and by votes on your posts. No follower counts or download metrics. |
 | **Verified academic badge** | Optional. Registering with a university email (`.edu`, `.ac.xx`, `.edu.xx`) sends a one-time confirmation link. |
-| **Moderation** | Abuse and spam filter on every post, votes fold posts at −3 (still viewable), three distinct reports hide a post until a moderator reviews it, moderator queue, admin bans, audit log. The first real account becomes admin. |
+| **Moderation** | Abuse and spam filter on every post, votes fold posts at −3 (still viewable), three distinct reports hide a post until a moderator reviews it, a moderation page for reviewing reports, admins who can appoint moderators and ban accounts, audit log. The first real account becomes admin. |
 | **Research notes and norms** | `/research` explains which existing platforms we learned from; `/guidelines` sets the community norms. Full notes: [RESEARCH.md](RESEARCH.md). |
 
 ### Design and motion
@@ -25,7 +29,7 @@ Anyone can read and listen. Members (free account) can post.
 ## Security
 
 - Passwords hashed with bcrypt (cost 12); at least 10 characters; login takes the same time whether or not the email exists.
-- Sessions are random 256-bit tokens; only their SHA-256 hash is stored. Cookie is `HttpOnly`, `SameSite=Lax`, `Secure` in production. "Sign out everywhere" endpoint.
+- Sessions are random 256-bit tokens; only their SHA-256 hash is stored. Cookie is `HttpOnly`, `SameSite=Lax`, `Secure` in production. Changing or resetting a password ends the other sessions. Reset links work once, for an hour, and are stored only as a hash.
 - CSRF: every write from a signed-in browser must send the per-session token in `X-CSRF-Token`; writes from other origins are refused.
 - Helmet security headers with a strict Content Security Policy (no inline scripts, no framing), HSTS in production.
 - Rate limits on sign-in/registration, on all writes, on the whole API, and on live chat messages per user.
@@ -45,11 +49,11 @@ npm start              # http://localhost:8080 (API + web app)
 
 For development with hot reload, run `npm run dev:server` and `npm run dev:web` in two terminals and open http://localhost:5173 (Vite proxies the API and sockets to port 8080).
 
-Tests:
+Tests (GitHub Actions runs all of them on every push):
 
 ```bash
-npm test                                   # 10 API, security and live-room tests
-CHROME=/path/to/chrome node e2e/flow.mjs http://localhost:8080   # full browser flow (needs playwright-core)
+npm test               # API, security, account and live-room tests
+npm install && npm run build && npm run e2e   # full browser flows in Chrome, on temporary in-memory databases
 ```
 
 ## Deploy
@@ -68,7 +72,7 @@ Put Caddy or Nginx in front for https, then set `SECURE_COOKIES=1`. The database
 Before going public:
 
 1. Set `SEED=0` if you don't want the sample rooms and papers (all sample people are fictional).
-2. Connect real email: replace the `mailer.send` stub in `server/src/app.js` with SMTP (e.g. nodemailer) or a provider API, so academic confirmation links are delivered.
+2. Connect real email: set `SMTP_URL` and `MAIL_FROM` (see `.env.example`). Without them, password resets and academic confirmation links are not delivered in production.
 3. Register your own account first: the first real account becomes the admin.
 4. Add a privacy policy and terms page that suit where you operate.
 
@@ -84,7 +88,7 @@ Before going public:
 shared/       constants, moderation rules and sample content used by both sides
 server/       Express API, Socket.IO live rooms, SQLite schema, tests
 web/          React app (Vite), React Bits components, pages, styles
-e2e/          browser flow script (sign up, live post, workshop, replies)
+e2e/          browser flows: posting and replies, plus editing, notifications, moderation and phones
 ```
 
 React Bits components are by David Haz, MIT + Commons Clause licence (see `web/src/components/reactbits/README.md`).

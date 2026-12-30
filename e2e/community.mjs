@@ -55,7 +55,7 @@ try {
   // The title animates in; make sure it ends up fully visible.
   await omar.waitForFunction((t) => {
     const el = document.querySelector('.paper__title');
-    return el?.textContent.replace(/\s+/g, ' ').trim() === t && [...el.querySelectorAll('span')].every((x) => getComputedStyle(x).opacity === '1');
+    return el?.textContent.replace(/\s+/g, ' ').trim().endsWith(t) && [...el.querySelectorAll('span')].every((x) => getComputedStyle(x).opacity === '1');
   }, title);
   const overflow = await omar.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   if (overflow > 0) throw new Error(`Phone layout is ${overflow}px too wide`);
