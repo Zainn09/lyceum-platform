@@ -22,13 +22,14 @@ function freshState() {
     papers.push({ id: i + 1, user_id: uid[p.author], title: p.title, abstract: p.abstract, field: p.field, stage: p.stage, asks: p.asks, link: p.link, score: 4 + p.responses.length * 3, hidden: 0, created_at: now - p.minutesAgo * MIN });
     for (const [h, kind, body, ago, score] of p.responses) responses.push({ id: responses.length + 1, paper_id: i + 1, user_id: uid[h], parent_id: null, kind, body, score, hidden: 0, created_at: now - ago * MIN });
   });
-  return { users, rooms, messages, papers, responses, votes: {}, reports: {}, session: null };
+  return { users, rooms, messages, papers, responses, votes: {}, reports: {}, saved: {}, notes: [], session: null };
 }
 
 const load = () => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s?.users) return s;
+    // Previews saved before these features existed don't have the lists yet.
+    if (s?.users) return { ...s, saved: s.saved || {}, notes: s.notes || [] };
   } catch { /* fall through */ }
   return freshState();
 };
@@ -69,13 +70,13 @@ export function createDemo() {
   const auth = (u) => u && ({ handle: u.handle, name: u.name, field: u.field, verified: !!u.verified_academic, reputation: u.reputation });
   const user = (id) => s.users.find((u) => u.id === id);
   const vote = (t, id) => (s.session ? s.votes[`${s.session}:${t}:${id}`] || 0 : 0);
-  const shapeMsg = (m) => ({ id: m.id, roomId: m.room_id, kind: m.kind, body: m.hidden ? '' : m.body, score: m.score, hidden: !!m.hidden, collapsed: m.score <= HIDE_SCORE, createdAt: m.created_at, author: auth(user(m.user_id)), myVote: vote('message', m.id) });
+  const shapeMsg = (m) => ({ id: m.id, roomId: m.room_id, kind: m.kind, body: m.hidden ? '' : m.body, score: m.score, hidden: !!m.hidden, deleted: !!m.deleted, resolved: !!m.resolved, editedAt: m.edited_at || null, collapsed: m.score <= HIDE_SCORE, createdAt: m.created_at, author: auth(user(m.user_id)), myVote: vote('message', m.id) });
   const shapeRoom = (r) => {
     const ms = s.messages.filter((m) => m.room_id === r.id);
     const o = user(r.owner_id);
     return { id: r.id, slug: r.slug, name: r.name, description: r.description, field: r.field, kind: r.kind, schedule: r.schedule, owner: { handle: o.handle, name: o.name }, messageCount: ms.length, lastActivity: Math.max(r.created_at, ...ms.map((m) => m.created_at)), online: 3 + ((r.id * 7) % 9) };
   };
-  const shapePaper = (p) => ({ id: p.id, title: p.title, abstract: p.abstract, field: p.field, stage: p.stage, asks: p.asks, link: p.link, score: p.score, hidden: !!p.hidden, createdAt: p.created_at, author: auth(user(p.user_id)), responseCount: s.responses.filter((x) => x.paper_id === p.id && !x.hidden).length, myVote: vote('paper', p.id) });
+  const shapePaper = (p) => ({ id: p.id, title: p.title, abstract: p.abstract, field: p.field, stage: p.stage, asks: p.asks, link: p.link, score: p.score, hidden: !!p.hidden, createdAt: p.created_at, editedAt: p.edited_at || null, saved: !!s.saved[`${s.session}:${p.id}`], author: auth(user(p.user_id)), responseCount: s.responses.filter((x) => x.paper_id === p.id && !x.hidden).length, myVote: vote('paper', p.id) });
   const nextId = (arr) => arr.reduce((a, x) => Math.max(a, x.id), 0) + 1;
   const emit = (slug, ev, data) => (listeners.get(slug) || new Set()).forEach((h) => h[ev]?.(data));
 
@@ -93,7 +94,12 @@ export function createDemo() {
     const [h, k, body] = options[Math.floor(Math.random() * options.length)];
     const u = s.users.find((x) => x.handle === h);
     setTimeout(() => emit(room.slug, 'onTyping', { slug: room.slug, handle: u.handle, name: u.name }), 1200);
-    setTimeout(() => addMessage(room, u, k, body), 3600 + Math.random() * 1800);
+    const asker = me();
+    setTimeout(() => {
+      addMessage(room, u, k, `@${asker.handle} ${body}`);
+      s.notes.push({ id: nextId(s.notes), user_id: asker.id, actor_id: u.id, kind: 'mention', read: false, createdAt: Date.now(), body, ref: { type: 'room', id: room.slug, title: room.name } });
+      save();
+    }, 3600 + Math.random() * 1800);
   }
 
   async function handle(method, rawPath, body = {}) {
@@ -136,7 +142,7 @@ export function createDemo() {
     if (p === '/api/stats') return ok({ members: s.users.length + 1204, rooms: s.rooms.length, papers: s.papers.length, contributions: s.messages.length + s.responses.length + 8630 });
     if (p === '/api/activity') {
       const items = [
-        ...s.responses.map((x) => ({ type: 'response', id: x.id, kind: x.kind, body: x.body.slice(0, 220), createdAt: x.created_at, ref: { id: x.paper_id, title: s.papers.find((pp) => pp.id === x.paper_id).title }, author: auth(user(x.user_id)) })),
+        ...s.responses.filter((x) => !x.hidden && !s.papers.find((pp) => pp.id === x.paper_id).hidden).map((x) => ({ type: 'response', id: x.id, kind: x.kind, body: x.body.slice(0, 220), createdAt: x.created_at, ref: { id: x.paper_id, title: s.papers.find((pp) => pp.id === x.paper_id).title }, author: auth(user(x.user_id)) })),
         ...s.messages.filter((x) => !x.hidden).map((x) => { const r = s.rooms.find((rr) => rr.id === x.room_id); return { type: 'message', id: x.id, kind: x.kind, body: x.body.slice(0, 220), createdAt: x.created_at, ref: { id: r.slug, title: r.name }, author: auth(user(x.user_id)) }; })
       ].sort((a, b) => b.createdAt - a.createdAt).slice(0, 12);
       return ok({ items });
@@ -182,11 +188,67 @@ export function createDemo() {
       save();
       return ok({ id }, 201);
     }
+    if (p === '/api/papers/saved') {
+      if (need()) return need();
+      return ok({ papers: s.papers.filter((x) => !x.hidden && s.saved[`${u.id}:${x.id}`]).map(shapePaper) });
+    }
+    if ((m = p.match(/^\/api\/papers\/(\d+)\/save$/))) {
+      if (need()) return need();
+      s.saved[`${u.id}:${m[1]}`] = body.saved;
+      save();
+      return ok({ saved: body.saved });
+    }
+    if ((m = p.match(/^\/api\/posts\/(message|response|paper)\/(\d+)$/))) {
+      if (need()) return need();
+      const t = { message: s.messages, response: s.responses, paper: s.papers }[m[1]].find((x) => x.id === Number(m[2]));
+      if (!t || t.hidden) return fail(404, 'Not found.');
+      if (t.user_id !== u.id) return fail(403, 'You can only change your own posts.');
+      if (method === 'DELETE') Object.assign(t, { deleted: 1, hidden: 1, body: '' });
+      else {
+        const check = screenText(body.body);
+        if (!check.ok) return fail(400, check.reason);
+        Object.assign(t, { body: body.body.trim(), edited_at: Date.now() });
+      }
+      save();
+      return ok({ ok: true });
+    }
+    if ((m = p.match(/^\/api\/messages\/(\d+)\/resolve$/))) {
+      if (need()) return need();
+      const t = s.messages.find((x) => x.id === Number(m[1]));
+      t.resolved = body.resolved;
+      save();
+      return ok({ message: shapeMsg(t) });
+    }
+    if (p.startsWith('/api/notifications')) {
+      if (need()) return need();
+      const mine = s.notes.filter((n) => n.user_id === u.id);
+      if (p.endsWith('/count')) return ok({ unread: mine.filter((n) => !n.read).length });
+      if (p.endsWith('/read')) { mine.forEach((n) => { if (n.id <= body.upTo) n.read = true; }); save(); return ok({ ok: true }); }
+      return ok({ items: mine.slice().reverse().map((n) => ({ ...n, author: auth(user(n.actor_id)) })) });
+    }
+    if (p === '/api/search') {
+      const text = (q.get('q') || '').trim().toLowerCase();
+      if (text.length < 2) return ok({ papers: [], rooms: [], people: [] });
+      const has = (...parts) => parts.some((x) => x.toLowerCase().includes(text));
+      return ok({ papers: s.papers.filter((x) => !x.hidden && has(x.title, x.abstract)).slice(0, 12), rooms: s.rooms.filter((x) => has(x.name, x.description)).slice(0, 12), people: s.users.filter((x) => has(x.name, x.handle)).slice(0, 12).map((x) => auth(x)) });
+    }
     if ((m = p.match(/^\/api\/papers\/(\d+)$/))) {
       const pp = s.papers.find((x) => x.id === Number(m[1]));
-      if (!pp) return fail(404, 'This work isn\u2019t available.');
+      if (!pp || pp.hidden) return fail(404, 'This work isn\u2019t available.');
+      if (method === 'PATCH') {
+        if (need()) return need();
+        if (pp.user_id !== u.id) return fail(403, 'You can only change your own work.');
+        if (String(body.title || '').trim().length < 8) return fail(400, 'title: Use a descriptive title.');
+        if (String(body.abstract || '').trim().length < 80) return fail(400, 'abstract: Give readers at least a few sentences.');
+        if (body.link && !/^https:\/\//.test(body.link)) return fail(400, 'link: Links must start with https://');
+        const check = screenText(`${body.title}\n${body.abstract}\n${body.asks}`);
+        if (!check.ok) return fail(400, check.reason);
+        Object.assign(pp, { title: body.title.trim(), abstract: body.abstract.trim(), field: body.field, stage: body.stage, asks: body.asks || '', link: body.link || '', edited_at: Date.now() });
+        save();
+        return ok({ id: pp.id });
+      }
       const responses = s.responses.filter((x) => x.paper_id === pp.id).sort((a, b) => a.created_at - b.created_at)
-        .map((x) => ({ id: x.id, parentId: x.parent_id, kind: x.kind, body: x.hidden ? '' : x.body, score: x.score, hidden: !!x.hidden, collapsed: x.score <= HIDE_SCORE, createdAt: x.created_at, author: auth(user(x.user_id)), myVote: vote('response', x.id) }));
+        .map((x) => ({ id: x.id, parentId: x.parent_id, kind: x.kind, body: x.hidden ? '' : x.body, score: x.score, hidden: !!x.hidden, deleted: !!x.deleted, editedAt: x.edited_at || null, collapsed: x.score <= HIDE_SCORE, createdAt: x.created_at, author: auth(user(x.user_id)), myVote: vote('response', x.id) }));
       return ok({ paper: shapePaper(pp), responses });
     }
     if ((m = p.match(/^\/api\/papers\/(\d+)\/responses$/))) {
